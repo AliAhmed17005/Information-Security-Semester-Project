@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block body %}<h2>Admin: users &amp; audit (no access to document contents)</h2>
+<form method="post" action="{{ url_for('admin_verify') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Verify audit-log integrity</button></form>
+<h3>Suspicious activity</h3>
+<ul>{% for d in denials %}<li>{{ d.username }}: {{ d.c }} denied access attempts</li>{% endfor %}
+{% for f in fail_ips %}<li>IP {{ f.ip }}: {{ f.c }} failed logins</li>{% endfor %}
+{% if integ %}<li>{{ integ }} document integrity failures</li>{% endif %}
+{% if not denials and not fail_ips and not integ %}<li>None flagged.</li>{% endif %}</ul>
+<h3>Users</h3><table><tr><th>ID</th><th>User</th><th>Role</th><th>Failed</th><th>Locked until</th></tr>
+{% for u in users %}<tr><td>{{ u.id }}</td><td>{{ u.username }}</td><td>{{ u.role }}</td><td>{{ u.failed_attempts }}</td><td>{{ u.locked_until or '' }}</td></tr>{% endfor %}</table>
+<h3>Audit log (latest 200)</h3><table><tr><th>#</th><th>Time (UTC)</th><th>User</th><th>Action</th><th>Doc</th><th>IP</th><th>Detail</th><th>Hash</th></tr>
+{% for r in rows %}<tr {% if r.action in ('ACCESS_DENIED','INTEGRITY_FAIL','LOGIN_FAIL','LOGIN_LOCKED') %}class="bad"{% endif %}><td>{{ r.id }}</td><td>{{ r.ts }}</td><td>{{ r.username or '-' }}</td><td>{{ r.action }}</td><td>{{ (r.doc_id or '-')[:8] }}</td><td>{{ r.ip }}</td><td>{{ r.detail }}</td><td>{{ r.hash[:10] }}</td></tr>{% endfor %}</table>{% endblock %}

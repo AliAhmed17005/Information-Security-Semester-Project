@@ -1,0 +1,60 @@
+test_crypto_roundtrip_and_rotation (tests.test_security.TestExtras.test_crypto_roundtrip_and_rotation) ... ok
+test_csrf_required (tests.test_security.TestExtras.test_csrf_required) ... ok
+test_login_lockout_and_generic_error (tests.test_security.TestExtras.test_login_lockout_and_generic_error) ... ok
+test_no_secrets_in_audit (tests.test_security.TestExtras.test_no_secrets_in_audit) ... ok
+test_pages_render (tests.test_security.TestExtras.test_pages_render) ... ok
+test_unauthenticated_redirect (tests.test_security.TestExtras.test_unauthenticated_redirect) ... ok
+test_1_unauthorized_access (tests.test_security.TestScenarios.test_1_unauthorized_access)
+S1: Bob downloads Alice's document without permission. ... ok
+test_2_identifier_manipulation (tests.test_security.TestScenarios.test_2_identifier_manipulation)
+S2: Bob guesses / tampers identifiers. ... ok
+test_3_storage_exposure (tests.test_security.TestScenarios.test_3_storage_exposure)
+S3: attacker steals blob directory and database file (but not the key directory). ... ok
+test_4_document_modification (tests.test_security.TestScenarios.test_4_document_modification)
+S4: blob modified directly on disk. ... ok
+test_5_privilege_misuse (tests.test_security.TestScenarios.test_5_privilege_misuse)
+S5: operations beyond assigned role. ... ok
+test_6_revocation (tests.test_security.TestScenarios.test_6_revocation)
+S6: access after revoke / expiry. ... ok
+test_7_audit_tampering (tests.test_security.TestScenarios.test_7_audit_tampering)
+S7: modify / delete audit records. ... ok
+test_7b_audit_truncation (tests.test_security.TestScenarios.test_7b_audit_truncation) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 16.260s
+
+OK
+      [evidence] POST without CSRF token => HTTP 400
+      [evidence] after 5 failures even the correct password is refused (account locked)
+      [evidence] audit log contains no passwords or document contents
+      [evidence] Bob -> GET /documents/2a804b09../download => HTTP 404
+      [evidence] audit contains ACCESS_DENIED
+      [evidence] Bob -> id='3e30db8f-81a2-4b5c-810c-704738457144' => HTTP 404
+      [evidence] Bob -> id='1' => HTTP 404
+      [evidence] Bob -> id='../../etc/passwd' => HTTP 404
+      [evidence] Bob -> id='0E5E901C-B815-46DA-A5F9-71C71EFB25D5' => HTTP 404
+      [evidence] Bob -> id='0e5e901c-b815-46da-a5f9-71c71efb25d0' => HTTP 404
+      [evidence] Bob -> id='0e5e901c-b815-46da-a5f9-71c71efb25d5%00' => HTTP 404
+      [evidence] delete/share with Alice's id => 404 (ACL is the real control, not UUID secrecy)
+      [evidence] blob file name = c9313511-706f-4244-b78f-cecf75396156.bin (random UUID, no user filename)
+      [evidence] blob first 24 bytes = 444d53317d743d7ba07b35dbfd746a5662b9c9fb79f7fc61  size=69
+      [evidence] decrypt with attacker-guessed master key => IntegrityError
+      [evidence] LEARNED: number of docs, sizes, timestamps, owner ids, filenames (DB), sha256 of plaintext. NOT learned: contents.
+      [evidence] flipped 1 bit in stored blob
+      [evidence] Alice download => HTTP 409
+      [evidence] audit contains INTEGRITY_FAIL; Verify button reports failure
+      [evidence] swapping ciphertext of another document => detected (409)
+      [evidence] Bob (user) -> GET /admin => HTTP 403
+      [evidence] viewer Bob -> POST /documents/eb799087-d31b-4d7f-9dc8-0240c0b6b4ef/delete => HTTP 403
+      [evidence] viewer Bob -> POST /documents/eb799087-d31b-4d7f-9dc8-0240c0b6b4ef/share => HTTP 403
+      [evidence] viewer Bob -> POST /documents/eb799087-d31b-4d7f-9dc8-0240c0b6b4ef/revoke/1 => HTTP 403
+      [evidence] admin -> download Alice's doc => HTTP 404
+      [evidence] after revoke Bob => HTTP 404
+      [evidence] LIMITATION: Bob's earlier downloaded copy still exists and cannot be recalled
+      [evidence] expired share => 404
+      [evidence] baseline verify: Audit chain intact (6 entries verified)
+      [evidence] UPDATE/DELETE via SQL => blocked by trigger 'audit log is append-only'
+      [evidence] after edit: Chain broken at entry #2 (record modified or earlier record removed)
+      [evidence] Admin 'Verify audit-log integrity' button shows: TAMPERING DETECTED
+      [evidence] after deleting newest entry: Head anchor mismatch: entries were truncated/removed from the end of the log
+      [evidence] LIMITATION: attacker who also rewrites the head file and recomputes the chain is not detected; mitigation = ship head hash to external/WORM storage

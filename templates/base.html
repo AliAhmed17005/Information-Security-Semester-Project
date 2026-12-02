@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><title>SecureDocs</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:900px;margin:20px auto;padding:0 12px;color:#222}
+nav{display:flex;gap:14px;align-items:center;border-bottom:1px solid #ccc;padding-bottom:8px;margin-bottom:16px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:5px;text-align:left}
+.flash{background:#fff3cd;padding:8px;margin:8px 0;border-radius:4px}.bad{background:#f8d7da}
+input,select,button{padding:5px;margin:2px}form.inline{display:inline}
+</style></head><body>
+<nav><b>SecureDocs</b>
+{% if current_user %}<a href="{{ url_for('documents') }}">Documents</a><a href="{{ url_for('upload') }}">Upload</a>
+{% if current_user.role=='admin' %}<a href="{{ url_for('admin') }}">Admin</a>{% endif %}
+<span style="margin-left:auto">{{ current_user.username }} ({{ current_user.role }})
+<form class="inline" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Logout</button></form></span>
+{% else %}<a href="{{ url_for('login') }}">Login</a><a href="{{ url_for('register') }}">Register</a>{% endif %}</nav>
+{% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+{% block body %}{% endblock %}</body></html>

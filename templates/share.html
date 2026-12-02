@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block body %}<h2>Share “{{ doc.filename }}”</h2>
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input name="username" placeholder="username" required>
+<select name="role"><option value="viewer">viewer</option><option value="editor">editor</option></select>
+<input name="expires_hours" placeholder="expires in hours (optional)"><button>Share</button></form>
+<h3>Current access</h3><table><tr><th>User</th><th>Role</th><th>Expires</th><th></th></tr>
+{% for g in grants %}<tr><td>{{ g.username }}</td><td>{{ g.role }}</td><td>{{ g.expires_at or 'never' }}</td><td>
+<form method="post" action="{{ url_for('revoke', doc_id=doc.id, user_id=g.user_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Revoke</button></form></td></tr>
+{% else %}<tr><td colspan="4">Not shared with anyone.</td></tr>{% endfor %}</table>
+<p><small>Note: revocation cannot recall copies already downloaded.</small></p>{% endblock %}
