@@ -1,17 +1,78 @@
 {% extends "base.html" %}{% block body %}
-<h2>My documents</h2>
-<table><tr><th>Name</th><th>Size</th><th>SHA-256</th><th>Actions</th></tr>
-{% for d in owned %}<tr><td>{{ d.filename }}</td><td>{{ d.size }}</td><td title="{{ d.sha256 }}">{{ d.sha256[:12] }}…</td><td>
-<a href="{{ url_for('download', doc_id=d.id) }}">Download</a> |
-<a href="{{ url_for('share', doc_id=d.id) }}">Share</a>
-<form class="inline" method="post" action="{{ url_for('verify', doc_id=d.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Verify</button></form>
-<form class="inline" method="post" action="{{ url_for('delete', doc_id=d.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Delete</button></form>
-<form class="inline" method="post" enctype="multipart/form-data" action="{{ url_for('replace', doc_id=d.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="file" name="file"><button>Replace</button></form>
-</td></tr>{% else %}<tr><td colspan="4">No documents.</td></tr>{% endfor %}</table>
-<h2>Shared with me</h2>
-<table><tr><th>Name</th><th>Owner</th><th>My role</th><th>Expires</th><th>Actions</th></tr>
-{% for d in shared %}<tr><td>{{ d.filename }}</td><td>{{ d.owner_name }}</td><td>{{ d.share_role }}</td><td>{{ d.expires_at or 'never' }}</td><td>
-<a href="{{ url_for('download', doc_id=d.id) }}">Download</a>
-<form class="inline" method="post" action="{{ url_for('verify', doc_id=d.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Verify</button></form>
-{% if d.share_role=='editor' %}<form class="inline" method="post" enctype="multipart/form-data" action="{{ url_for('replace', doc_id=d.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="file" name="file"><button>Replace</button></form>{% endif %}
-</td></tr>{% else %}<tr><td colspan="5">Nothing shared with you.</td></tr>{% endfor %}</table>{% endblock %}
+<div class="stats">
+  <div class="stat"><div class="stat-label">My Encrypted Docs</div><div class="stat-val">{{ owned|length }}</div></div>
+  <div class="stat"><div class="stat-label">Shared With Me</div><div class="stat-val">{{ shared|length }}</div></div>
+  <div class="stat"><div class="stat-label">Encryption Standard</div><div class="stat-val" style="font-size:15px;color:#15803d">AES-256-GCM Envelope</div></div>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <h2 style="margin:0">My Vault</h2>
+    <div class="search-bar">
+      <form method="get" action="{{ url_for('documents') }}" class="inline">
+        <input name="q" value="{{ q or '' }}" placeholder="Search filename or UUID...">
+        <button class="btn-sec btn-sm" type="submit">Search</button>
+      </form>
+      <a class="btn btn-sm" href="{{ url_for('upload') }}">+ Upload File</a>
+    </div>
+  </div>
+  <table>
+    <tr><th>Document</th><th>UUID</th><th>Size</th><th>Plaintext SHA-256</th><th>Actions</th></tr>
+    {% for d in owned %}
+    <tr>
+      <td><strong>{{ d.filename }}</strong> <span class="badge b-owner">Owner</span></td>
+      <td class="mono" title="{{ d.id }}">{{ d.id[:13] }}…</td>
+      <td>{{ d.size }} B</td>
+      <td class="mono" title="{{ d.sha256 }}">{{ d.sha256[:12] }}…</td>
+      <td>
+        <a class="btn btn-sm" href="{{ url_for('download', doc_id=d.id) }}">Download</a>
+        <a class="btn btn-sec btn-sm" href="{{ url_for('share', doc_id=d.id) }}">Share</a>
+        <form class="inline" method="post" action="{{ url_for('verify', doc_id=d.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn-sec btn-sm">Verify</button>
+        </form>
+        <form class="inline" method="post" enctype="multipart/form-data" action="{{ url_for('replace', doc_id=d.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="file" name="file" style="width:155px;padding:3px;font-size:12px">
+          <button class="btn-sec btn-sm">Replace</button>
+        </form>
+        <form class="inline" method="post" action="{{ url_for('delete', doc_id=d.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn-danger btn-sm">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" style="color:var(--muted)">No documents in your vault.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2>Shared With Me</h2>
+  <table>
+    <tr><th>Document</th><th>Owner</th><th>Role</th><th>Expires (UTC)</th><th>Actions</th></tr>
+    {% for d in shared %}
+    <tr>
+      <td><strong>{{ d.filename }}</strong></td>
+      <td>{{ d.owner_name }}</td>
+      <td><span class="badge {% if d.share_role=='editor' %}b-editor{% else %}b-viewer{% endif %}">{{ d.share_role }}</span></td>
+      <td class="mono">{{ d.expires_at or 'never' }}</td>
+      <td>
+        <a class="btn btn-sm" href="{{ url_for('download', doc_id=d.id) }}">Download</a>
+        <form class="inline" method="post" action="{{ url_for('verify', doc_id=d.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn-sec btn-sm">Verify</button>
+        </form>
+        {% if d.share_role=='editor' %}
+        <form class="inline" method="post" enctype="multipart/form-data" action="{{ url_for('replace', doc_id=d.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="file" name="file" style="width:155px;padding:3px;font-size:12px">
+          <button class="btn-sec btn-sm">Replace</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" style="color:var(--muted)">No documents shared with you.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

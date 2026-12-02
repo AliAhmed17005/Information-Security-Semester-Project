@@ -1,16 +1,88 @@
-<!doctype html><html><head><meta charset="utf-8"><title>SecureDocs</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SecureDocs – Encrypted Vault</title>
 <style>
-body{font-family:system-ui,sans-serif;max-width:900px;margin:20px auto;padding:0 12px;color:#222}
-nav{display:flex;gap:14px;align-items:center;border-bottom:1px solid #ccc;padding-bottom:8px;margin-bottom:16px}
-table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:5px;text-align:left}
-.flash{background:#fff3cd;padding:8px;margin:8px 0;border-radius:4px}.bad{background:#f8d7da}
-input,select,button{padding:5px;margin:2px}form.inline{display:inline}
-</style></head><body>
-<nav><b>SecureDocs</b>
-{% if current_user %}<a href="{{ url_for('documents') }}">Documents</a><a href="{{ url_for('upload') }}">Upload</a>
-{% if current_user.role=='admin' %}<a href="{{ url_for('admin') }}">Admin</a>{% endif %}
-<span style="margin-left:auto">{{ current_user.username }} ({{ current_user.role }})
-<form class="inline" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Logout</button></form></span>
-{% else %}<a href="{{ url_for('login') }}">Login</a><a href="{{ url_for('register') }}">Register</a>{% endif %}</nav>
-{% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
-{% block body %}{% endblock %}</body></html>
+:root{
+  --bg:#f1f5f9;--card:#ffffff;--ink:#0f172a;--muted:#64748b;--border:#cbd5e1;
+  --navy:#0f172a;--blue:#2563eb;--blue-dk:#1d4ed8;--green:#15803d;--green-bg:#dcfce7;
+  --amber:#b45309;--amber-bg:#fef3c7;--red:#b91c1c;--red-bg:#fee2e2;--purple:#6d28d9;--purple-bg:#ede9fe;
+}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);margin:0;line-height:1.45}
+.topbar{background:var(--navy);color:#f8fafc;padding:12px 24px;display:flex;align-items:center;gap:18px;box-shadow:0 2px 6px rgba(15,23,42,.15)}
+.brand{font-weight:700;font-size:17px;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
+.brand-badge{background:#16a34a;color:#fff;font-size:11px;padding:2px 8px;border-radius:999px;font-weight:600}
+.topbar a{color:#cbd5e1;text-decoration:none;font-size:14px;font-weight:500;padding:5px 10px;border-radius:6px}
+.topbar a:hover{background:rgba(255,255,255,.1);color:#fff}
+.user-pill{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px;color:#e2e8f0}
+.container{max-width:1100px;margin:24px auto;padding:0 18px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:18px 20px;margin-bottom:18px;box-shadow:0 1px 3px rgba(15,23,42,.05)}
+.auth-card{max-width:420px;margin:48px auto}
+h2{margin:0 0 12px;font-size:18px;color:var(--navy)}
+h3{margin:16px 0 8px;font-size:15px;color:var(--navy)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.stat-label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600}
+.stat-val{font-size:20px;font-weight:700;margin-top:4px;color:var(--navy)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{background:#f8fafc;color:#475569;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;font-weight:700;padding:9px 10px;border-bottom:2px solid var(--border);text-align:left}
+td{padding:9px 10px;border-bottom:1px solid #e2e8f0;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr.bad{background:#fef2f2}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600}
+.b-owner{background:#dbeafe;color:#1e40af}
+.b-editor{background:var(--purple-bg);color:var(--purple)}
+.b-viewer{background:#e2e8f0;color:#334155}
+.b-admin{background:var(--amber-bg);color:var(--amber)}
+.b-ok{background:var(--green-bg);color:var(--green)}
+.b-bad{background:var(--red-bg);color:var(--red)}
+.mono{font-family:Consolas,Monaco,monospace;font-size:12px;color:#475569}
+.flash{padding:11px 14px;border-radius:8px;margin-bottom:14px;font-size:14px;font-weight:500;border:1px solid}
+.flash-ok{background:var(--green-bg);color:#14532d;border-color:#86efac}
+.flash-bad{background:var(--red-bg);color:#7f1d1d;border-color:#fca5a5}
+.flash-warn{background:var(--amber-bg);color:#78350f;border-color:#fcd34d}
+input,select,button{font:inherit;font-size:13.5px;padding:7px 11px;border-radius:6px;border:1px solid var(--border)}
+input[type=text],input[type=password],input:not([type]){background:#fff;min-width:160px}
+button,.btn{display:inline-block;background:var(--blue);color:#fff;border:none;cursor:pointer;text-decoration:none;font-weight:600;padding:7px 12px;border-radius:6px;font-size:13px}
+button:hover,.btn:hover{background:var(--blue-dk)}
+.btn-sec{background:#475569}.btn-sec:hover{background:#334155}
+.btn-danger{background:#dc2626}.btn-danger:hover{background:#b91c1c}
+.btn-sm{padding:5px 9px;font-size:12px}
+form.inline{display:inline-flex;align-items:center;gap:4px;margin:0}
+.toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.search-bar{display:flex;gap:6px;align-items:center}
+.small-note{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">SecureDocs <span class="brand-badge">AES-256-GCM</span></span>
+  {% if current_user %}
+    <a href="{{ url_for('documents') }}">Vault</a>
+    <a href="{{ url_for('upload') }}">Upload</a>
+    {% if current_user.role=='admin' %}<a href="{{ url_for('admin') }}">Admin &amp; Audit</a>{% endif %}
+    <span class="user-pill">
+      <span>{{ current_user.username }}</span>
+      <span class="badge {% if current_user.role=='admin' %}b-admin{% else %}b-viewer{% endif %}">{{ current_user.role }}</span>
+      <form class="inline" method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn-sec btn-sm">Logout</button>
+      </form>
+    </span>
+  {% else %}
+    <a href="{{ url_for('login') }}">Login</a>
+    <a href="{{ url_for('register') }}">Register</a>
+  {% endif %}
+</header>
+<main class="container">
+  {% for m in get_flashed_messages() %}
+    {% set low = m.lower() %}
+    <div class="flash {% if 'fail' in low or 'tamper' in low or 'invalid' in low or 'error' in low %}flash-bad{% elif 'ok:' in low or 'integrity ok' in low or 'encrypted' in low or 'created' in low or 'shared' in low or 'revoked' in low or 'updated' in low or 'deleted' in low %}flash-ok{% else %}flash-warn{% endif %}">{{ m }}</div>
+  {% endfor %}
+  {% block body %}{% endblock %}
+</main>
+</body>
+</html>

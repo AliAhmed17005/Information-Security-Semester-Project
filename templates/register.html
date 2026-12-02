@@ -1,3 +1,12 @@
-{% extends "base.html" %}{% block body %}<h2>Register</h2>
-<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-<input name="username" placeholder="username" required><input name="password" type="password" placeholder="password (min 10 chars)" required><button>Create account</button></form>{% endblock %}
+{% extends "base.html" %}{% block body %}
+<div class="card auth-card">
+  <h2>Create Account</h2>
+  <p class="small-note" style="margin-top:0;margin-bottom:14px">Passwords hashed with memory-hard Argon2id (10–128 characters).</p>
+  <form method="post" style="display:flex;flex-direction:column;gap:10px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input name="username" placeholder="Username (3–32 chars, letters/digits/_)" required>
+    <input name="password" type="password" placeholder="Password (min 10 characters)" required>
+    <button type="submit">Create Account</button>
+  </form>
+</div>
+{% endblock %}

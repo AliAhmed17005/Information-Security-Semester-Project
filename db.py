@@ -1,8 +1,12 @@
-"""Database layer: schema, connection helper, user creation."""
+"""Database layer: schema, Argon2id password hashing, connection helper."""
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from werkzeug.security import generate_password_hash
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
+from werkzeug.security import check_password_hash
+
+_ARGON2 = PasswordHasher()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -19,7 +23,8 @@ CREATE TABLE IF NOT EXISTS documents (
     owner_id INTEGER NOT NULL REFERENCES users(id),
     filename TEXT NOT NULL,
     size INTEGER NOT NULL,
-    sha256 TEXT NOT NULL,               -- SHA-256 of plaintext (integrity check)
+    sha256 TEXT NOT NULL,               -- SHA-256 of plaintext (post-decrypt check)
+    ct_sha256 TEXT,                     -- SHA-256 of encrypted blob (pre-decrypt check)
     wrapped_dek BLOB,                   -- DEK encrypted under master key; NULL after delete
     created_at TEXT NOT NULL,
     deleted INTEGER NOT NULL DEFAULT 0
@@ -51,6 +56,19 @@ BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 """
 
 
+def hash_password(password: str) -> str:
+    return _ARGON2.hash(password)
+
+
+def verify_password(pw_hash: str, password: str) -> bool:
+    if pw_hash.startswith("$argon2"):
+        try:
+            return _ARGON2.verify(pw_hash, password)
+        except (VerifyMismatchError, InvalidHashError):
+            return False
+    return check_password_hash(pw_hash, password)
+
+
 def utcnow(**delta):
     return (datetime.now(timezone.utc) + timedelta(**delta)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -65,11 +83,14 @@ def connect(path):
 def init_db(path):
     conn = connect(path)
     conn.executescript(SCHEMA)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(documents)")}
+    if "ct_sha256" not in cols:
+        conn.execute("ALTER TABLE documents ADD COLUMN ct_sha256 TEXT")
     conn.close()
 
 
 def create_user(conn, username, password, role="user"):
     conn.execute(
         "INSERT INTO users(username, pw_hash, role, created_at) VALUES (?,?,?,?)",
-        (username, generate_password_hash(password), role, utcnow()),
+        (username, hash_password(password), role, utcnow()),
     )

@@ -1,11 +1,57 @@
-{% extends "base.html" %}{% block body %}<h2>Admin: users &amp; audit (no access to document contents)</h2>
-<form method="post" action="{{ url_for('admin_verify') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Verify audit-log integrity</button></form>
-<h3>Suspicious activity</h3>
-<ul>{% for d in denials %}<li>{{ d.username }}: {{ d.c }} denied access attempts</li>{% endfor %}
-{% for f in fail_ips %}<li>IP {{ f.ip }}: {{ f.c }} failed logins</li>{% endfor %}
-{% if integ %}<li>{{ integ }} document integrity failures</li>{% endif %}
-{% if not denials and not fail_ips and not integ %}<li>None flagged.</li>{% endif %}</ul>
-<h3>Users</h3><table><tr><th>ID</th><th>User</th><th>Role</th><th>Failed</th><th>Locked until</th></tr>
-{% for u in users %}<tr><td>{{ u.id }}</td><td>{{ u.username }}</td><td>{{ u.role }}</td><td>{{ u.failed_attempts }}</td><td>{{ u.locked_until or '' }}</td></tr>{% endfor %}</table>
-<h3>Audit log (latest 200)</h3><table><tr><th>#</th><th>Time (UTC)</th><th>User</th><th>Action</th><th>Doc</th><th>IP</th><th>Detail</th><th>Hash</th></tr>
-{% for r in rows %}<tr {% if r.action in ('ACCESS_DENIED','INTEGRITY_FAIL','LOGIN_FAIL','LOGIN_LOCKED') %}class="bad"{% endif %}><td>{{ r.id }}</td><td>{{ r.ts }}</td><td>{{ r.username or '-' }}</td><td>{{ r.action }}</td><td>{{ (r.doc_id or '-')[:8] }}</td><td>{{ r.ip }}</td><td>{{ r.detail }}</td><td>{{ r.hash[:10] }}</td></tr>{% endfor %}</table>{% endblock %}
+{% extends "base.html" %}{% block body %}
+<div class="card">
+  <div class="toolbar">
+    <div>
+      <h2 style="margin:0">Security Oversight &amp; HMAC Audit Ledger</h2>
+      <div class="small-note" style="margin-top:2px">Least Privilege: administrators audit events &amp; users with zero implicit access to document contents.</div>
+    </div>
+    <form method="post" action="{{ url_for('admin_verify') }}" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">Verify HMAC Chain &amp; Anchor</button>
+    </form>
+  </div>
+
+  <h3>Suspicious Activity Summary</h3>
+  <ul>
+    {% for d in denials %}<li><span class="badge b-bad">DENIED</span> <strong>{{ d.username }}</strong>: {{ d.c }} denied access attempts</li>{% endfor %}
+    {% for f in fail_ips %}<li><span class="badge b-bad">AUTH</span> IP <span class="mono">{{ f.ip }}</span>: {{ f.c }} failed logins</li>{% endfor %}
+    {% if integ %}<li><span class="badge b-bad">INTEGRITY</span> {{ integ }} document integrity failures detected</li>{% endif %}
+    {% if not denials and not fail_ips and not integ %}<li style="color:var(--green)">No suspicious thresholds triggered.</li>{% endif %}
+  </ul>
+</div>
+
+<div class="card">
+  <h2 style="margin-bottom:10px">Registered Users</h2>
+  <table>
+    <tr><th>ID</th><th>Username</th><th>Global Role</th><th>Failed Attempts</th><th>Locked Until (UTC)</th></tr>
+    {% for u in users %}
+    <tr>
+      <td>{{ u.id }}</td>
+      <td><strong>{{ u.username }}</strong></td>
+      <td><span class="badge {% if u.role=='admin' %}b-admin{% else %}b-viewer{% endif %}">{{ u.role }}</span></td>
+      <td>{{ u.failed_attempts }}</td>
+      <td class="mono">{{ u.locked_until or '-' }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2 style="margin-bottom:10px">Tamper-Evident Audit Ledger (Latest 200)</h2>
+  <table>
+    <tr><th>#</th><th>Timestamp (UTC)</th><th>Actor</th><th>Action</th><th>Doc</th><th>IP</th><th>Detail</th><th>Chain HMAC</th></tr>
+    {% for r in rows %}
+    <tr {% if r.action in ('ACCESS_DENIED','INTEGRITY_FAIL','LOGIN_FAIL','LOGIN_LOCKED') %}class="bad"{% endif %}>
+      <td>{{ r.id }}</td>
+      <td class="mono">{{ r.ts }}</td>
+      <td>{{ r.username or '-' }}</td>
+      <td><span class="badge {% if r.action in ('ACCESS_DENIED','INTEGRITY_FAIL','LOGIN_FAIL','LOGIN_LOCKED') %}b-bad{% else %}b-ok{% endif %}">{{ r.action }}</span></td>
+      <td class="mono">{{ (r.doc_id or '-')[:8] }}</td>
+      <td class="mono">{{ r.ip }}</td>
+      <td class="mono">{{ r.detail }}</td>
+      <td class="mono">{{ r.hash[:12] }}…</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

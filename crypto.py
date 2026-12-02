@@ -49,19 +49,23 @@ def load_secret_key(key_dir):
     return _load_or_create(key_dir, "session.key", "DMS_SECRET_KEY")
 
 
+def load_audit_key(key_dir):
+    return _load_or_create(key_dir, "audit.key", "DMS_AUDIT_KEY")
+
+
 def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
 def encrypt_document(master_key: bytes, plaintext: bytes, doc_id: str):
-    """Returns (blob, wrapped_dek, sha256_hex_of_plaintext)."""
+    """Returns (blob, wrapped_dek, plaintext_sha256_hex, ciphertext_sha256_hex)."""
     dek = AESGCM.generate_key(bit_length=256)
     nonce = os.urandom(12)
     ct = AESGCM(dek).encrypt(nonce, plaintext, b"doc:" + doc_id.encode())
     blob = MAGIC + nonce + ct
     wrap_nonce = os.urandom(12)
     wrapped = wrap_nonce + AESGCM(master_key).encrypt(wrap_nonce, dek, b"dek:" + doc_id.encode())
-    return blob, wrapped, sha256_hex(plaintext)
+    return blob, wrapped, sha256_hex(plaintext), sha256_hex(blob)
 
 
 def decrypt_document(master_key: bytes, blob: bytes, wrapped_dek: bytes, doc_id: str) -> bytes:

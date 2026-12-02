@@ -1,3 +1,4 @@
+test_argon2id_and_vault_search (tests.test_security.TestExtras.test_argon2id_and_vault_search) ... ok
 test_crypto_roundtrip_and_rotation (tests.test_security.TestExtras.test_crypto_roundtrip_and_rotation) ... ok
 test_csrf_required (tests.test_security.TestExtras.test_csrf_required) ... ok
 test_login_lockout_and_generic_error (tests.test_security.TestExtras.test_login_lockout_and_generic_error) ... ok
@@ -21,23 +22,24 @@ S7: modify / delete audit records. ... ok
 test_7b_audit_truncation (tests.test_security.TestScenarios.test_7b_audit_truncation) ... ok
 
 ----------------------------------------------------------------------
-Ran 14 tests in 16.260s
+Ran 15 tests in 15.659s
 
 OK
+      [evidence] Argon2id password hash + parameterized vault search verified
       [evidence] POST without CSRF token => HTTP 400
       [evidence] after 5 failures even the correct password is refused (account locked)
       [evidence] audit log contains no passwords or document contents
-      [evidence] Bob -> GET /documents/2a804b09../download => HTTP 404
+      [evidence] Bob -> GET /documents/2eb7cfa8../download => HTTP 404
       [evidence] audit contains ACCESS_DENIED
-      [evidence] Bob -> id='3e30db8f-81a2-4b5c-810c-704738457144' => HTTP 404
+      [evidence] Bob -> id='5979d840-ab0b-4ba5-ab1e-b92e0b399ca5' => HTTP 404
       [evidence] Bob -> id='1' => HTTP 404
       [evidence] Bob -> id='../../etc/passwd' => HTTP 404
-      [evidence] Bob -> id='0E5E901C-B815-46DA-A5F9-71C71EFB25D5' => HTTP 404
-      [evidence] Bob -> id='0e5e901c-b815-46da-a5f9-71c71efb25d0' => HTTP 404
-      [evidence] Bob -> id='0e5e901c-b815-46da-a5f9-71c71efb25d5%00' => HTTP 404
+      [evidence] Bob -> id='998F73E2-4BD6-41CA-AB32-DAC47CA27B4A' => HTTP 404
+      [evidence] Bob -> id='998f73e2-4bd6-41ca-ab32-dac47ca27b40' => HTTP 404
+      [evidence] Bob -> id='998f73e2-4bd6-41ca-ab32-dac47ca27b4a%00' => HTTP 404
       [evidence] delete/share with Alice's id => 404 (ACL is the real control, not UUID secrecy)
-      [evidence] blob file name = c9313511-706f-4244-b78f-cecf75396156.bin (random UUID, no user filename)
-      [evidence] blob first 24 bytes = 444d53317d743d7ba07b35dbfd746a5662b9c9fb79f7fc61  size=69
+      [evidence] blob file name = 6ba2d527-2922-4ec1-abe9-0a3cf1ce6d49.bin (random UUID, no user filename)
+      [evidence] blob first 24 bytes = 444d53316008d09c840f9233f0b59742b8c6c0a3c3e4fab6  size=69
       [evidence] decrypt with attacker-guessed master key => IntegrityError
       [evidence] LEARNED: number of docs, sizes, timestamps, owner ids, filenames (DB), sha256 of plaintext. NOT learned: contents.
       [evidence] flipped 1 bit in stored blob
@@ -45,16 +47,16 @@ OK
       [evidence] audit contains INTEGRITY_FAIL; Verify button reports failure
       [evidence] swapping ciphertext of another document => detected (409)
       [evidence] Bob (user) -> GET /admin => HTTP 403
-      [evidence] viewer Bob -> POST /documents/eb799087-d31b-4d7f-9dc8-0240c0b6b4ef/delete => HTTP 403
-      [evidence] viewer Bob -> POST /documents/eb799087-d31b-4d7f-9dc8-0240c0b6b4ef/share => HTTP 403
-      [evidence] viewer Bob -> POST /documents/eb799087-d31b-4d7f-9dc8-0240c0b6b4ef/revoke/1 => HTTP 403
+      [evidence] viewer Bob -> POST /documents/526ddd8a-9440-4d8a-aceb-5fec6a8fcd7d/delete => HTTP 403
+      [evidence] viewer Bob -> POST /documents/526ddd8a-9440-4d8a-aceb-5fec6a8fcd7d/share => HTTP 403
+      [evidence] viewer Bob -> POST /documents/526ddd8a-9440-4d8a-aceb-5fec6a8fcd7d/revoke/1 => HTTP 403
       [evidence] admin -> download Alice's doc => HTTP 404
       [evidence] after revoke Bob => HTTP 404
       [evidence] LIMITATION: Bob's earlier downloaded copy still exists and cannot be recalled
       [evidence] expired share => 404
-      [evidence] baseline verify: Audit chain intact (6 entries verified)
+      [evidence] baseline verify: Audit HMAC chain intact (6 entries verified)
       [evidence] UPDATE/DELETE via SQL => blocked by trigger 'audit log is append-only'
-      [evidence] after edit: Chain broken at entry #2 (record modified or earlier record removed)
-      [evidence] Admin 'Verify audit-log integrity' button shows: TAMPERING DETECTED
+      [evidence] after edit: HMAC chain broken at entry #2 (record modified, forged, or earlier record removed)
+      [evidence] Admin 'Verify HMAC Chain & Anchor' button shows: TAMPERING DETECTED
       [evidence] after deleting newest entry: Head anchor mismatch: entries were truncated/removed from the end of the log
-      [evidence] LIMITATION: attacker who also rewrites the head file and recomputes the chain is not detected; mitigation = ship head hash to external/WORM storage
+      [evidence] keyed HMAC-SHA256 prevents chain forgery without keys/audit.key

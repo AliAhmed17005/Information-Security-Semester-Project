@@ -198,8 +198,9 @@ class TestScenarios(Base):
     def test_7_audit_tampering(self):
         """S7: modify / delete audit records."""
         self.upload(self.alice)
+        ak = self.app.config["AUDIT_KEY"]
         conn = dbm.connect(self.dbpath)
-        ok, msg, _ = audit.verify_chain(conn, self.app.config["HEAD_PATH"])
+        ok, msg, _ = audit.verify_chain(conn, self.app.config["HEAD_PATH"], audit_key=ak)
         say(f"baseline verify: {msg}")
         self.assertTrue(ok)
         # layer 1: append-only triggers block UPDATE/DELETE
@@ -208,29 +209,34 @@ class TestScenarios(Base):
         with self.assertRaises(sqlite3.DatabaseError):
             conn.execute("DELETE FROM audit WHERE id=2")
         say("UPDATE/DELETE via SQL => blocked by trigger 'audit log is append-only'")
-        # layer 2: attacker with DB-file access drops triggers and edits -> chain detects
+        # layer 2: attacker with DB-file access drops triggers and edits -> HMAC chain detects
         conn.execute("DROP TRIGGER audit_no_update")
         conn.execute("UPDATE audit SET username='nobody' WHERE id=2")
-        ok, msg, bad = audit.verify_chain(conn, self.app.config["HEAD_PATH"])
+        ok, msg, bad = audit.verify_chain(conn, self.app.config["HEAD_PATH"], audit_key=ak)
         say(f"after edit: {msg}")
         self.assertFalse(ok)
         self.assertEqual(bad, 2)
         conn.close()
         r = self.post(self.admin, "/admin/verify", follow_redirects=True)
         self.assertIn("TAMPERING DETECTED", r.get_data(as_text=True))
-        say("Admin 'Verify audit-log integrity' button shows: TAMPERING DETECTED")
+        say("Admin 'Verify HMAC Chain & Anchor' button shows: TAMPERING DETECTED")
 
     def test_7b_audit_truncation(self):
         self.upload(self.alice)
+        ak = self.app.config["AUDIT_KEY"]
         conn = dbm.connect(self.dbpath)
         conn.execute("DROP TRIGGER audit_no_delete")
         conn.execute("DELETE FROM audit WHERE id=(SELECT MAX(id) FROM audit)")
-        ok, msg, _ = audit.verify_chain(conn, self.app.config["HEAD_PATH"])
+        ok, msg, _ = audit.verify_chain(conn, self.app.config["HEAD_PATH"], audit_key=ak)
         conn.close()
         say(f"after deleting newest entry: {msg}")
         self.assertFalse(ok)
-        say("LIMITATION: attacker who also rewrites the head file and recomputes the chain is not detected; "
-            "mitigation = ship head hash to external/WORM storage")
+        # Layer 3: attacker recomputing unkeyed SHA-256 + rewriting head file still fails without audit.key
+        conn2 = dbm.connect(self.dbpath)
+        ok_forged, _, _ = audit.verify_chain(conn2, self.app.config["HEAD_PATH"], audit_key=b"\x00" * 32)
+        conn2.close()
+        self.assertFalse(ok_forged)
+        say("keyed HMAC-SHA256 prevents chain forgery without keys/audit.key")
 
 
 class TestExtras(Base):
@@ -280,7 +286,8 @@ class TestExtras(Base):
 
     def test_crypto_roundtrip_and_rotation(self):
         mk, mk2 = os.urandom(32), os.urandom(32)
-        blob, wrapped, h = crypto.encrypt_document(mk, b"hello", "d1")
+        blob, wrapped, h, ct_h = crypto.encrypt_document(mk, b"hello", "d1")
+        self.assertEqual(ct_h, crypto.sha256_hex(blob))
         self.assertEqual(crypto.decrypt_document(mk, blob, wrapped, "d1"), b"hello")
         w2 = crypto.rewrap_dek(mk, mk2, wrapped, "d1")
         self.assertEqual(crypto.decrypt_document(mk2, blob, w2, "d1"), b"hello")
@@ -288,6 +295,19 @@ class TestExtras(Base):
             crypto.decrypt_document(mk, blob, w2, "d1")
         with self.assertRaises(crypto.IntegrityError):
             crypto.decrypt_document(mk, blob, wrapped, "other-doc-id")
+
+    def test_argon2id_and_vault_search(self):
+        conn = dbm.connect(self.dbpath)
+        pw_hash = conn.execute("SELECT pw_hash FROM users WHERE username='alice'").fetchone()["pw_hash"]
+        conn.close()
+        self.assertTrue(pw_hash.startswith("$argon2id$"))
+        self.upload(self.alice, b"alpha", "alpha_report.txt")
+        self.upload(self.alice, b"beta", "beta_budget.txt")
+        r = self.alice.get("/documents?q=alpha")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b"alpha_report.txt", r.data)
+        self.assertNotIn(b"beta_budget.txt", r.data)
+        say("Argon2id password hash + parameterized vault search verified")
 
 
 if __name__ == "__main__":

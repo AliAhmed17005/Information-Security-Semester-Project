@@ -10,7 +10,6 @@ from functools import wraps
 
 from flask import (Flask, abort, flash, g, redirect, render_template, request,
                    send_file, session, url_for)
-from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 import audit
@@ -19,7 +18,7 @@ import crypto
 import db as dbm
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,32}$")
-DUMMY_HASH = generate_password_hash("dummy-password-for-constant-time")
+DUMMY_HASH = dbm.hash_password("dummy-password-for-constant-time")
 
 
 def create_app(test_config=None):
@@ -47,6 +46,7 @@ def create_app(test_config=None):
     app.config["BLOB_DIR"] = blob_dir
     app.secret_key = crypto.load_secret_key(app.config["KEY_DIR"])
     app.config["MASTER_KEY"] = crypto.load_master_key(app.config["KEY_DIR"])
+    app.config["AUDIT_KEY"] = crypto.load_audit_key(app.config["KEY_DIR"])
     dbm.init_db(app.config["DB_PATH"])
 
     def blob_path(doc_id):
@@ -104,7 +104,8 @@ def create_app(test_config=None):
     def log(action, doc_id=None, detail="", user=None):
         u = user or g.get("user")
         audit.log_event(g.db, app.config["HEAD_PATH"], action, u["id"] if u else None,
-                        u["username"] if u else None, doc_id, request.remote_addr, detail)
+                        u["username"] if u else None, doc_id, request.remote_addr, detail,
+                        audit_key=app.config["AUDIT_KEY"])
 
     def login_required(f):
         @wraps(f)
@@ -128,16 +129,18 @@ def create_app(test_config=None):
         return authz.authorize(g.db, g.user, doc_id, action, lambda a, d, det: log(a, d, det))
 
     def load_plaintext(doc):
-        """Decrypt + verify. Returns bytes or None (and logs) if integrity fails."""
+        """Verify ciphertext digest, decrypt + verify GCM/plaintext hash. Returns bytes or None."""
         try:
             with open(blob_path(doc["id"]), "rb") as fh:
                 blob = fh.read()
+            if doc["ct_sha256"] and crypto.sha256_hex(blob) != doc["ct_sha256"]:
+                raise crypto.IntegrityError("ciphertext hash mismatch")
             pt = crypto.decrypt_document(app.config["MASTER_KEY"], blob, doc["wrapped_dek"], doc["id"])
             if crypto.sha256_hex(pt) != doc["sha256"]:
-                raise crypto.IntegrityError("hash mismatch")
+                raise crypto.IntegrityError("plaintext hash mismatch")
             return pt
         except (FileNotFoundError, crypto.IntegrityError) as exc:
-            log("INTEGRITY_FAIL", doc["id"], f"reason={type(exc).__name__}")
+            log("INTEGRITY_FAIL", doc["id"], f"reason={type(exc).__name__}:{str(exc)[:40]}")
             return None
 
     # ---------- auth ----------
@@ -175,7 +178,7 @@ def create_app(test_config=None):
                 log("LOGIN_LOCKED", None, "", user=u)
                 flash(generic)
                 return render_template("login.html")
-            ok = check_password_hash(u["pw_hash"] if u else DUMMY_HASH, pw) and u is not None
+            ok = dbm.verify_password(u["pw_hash"] if u else DUMMY_HASH, pw) and u is not None
             if not ok:
                 if u:
                     fails = u["failed_attempts"] + 1
@@ -209,14 +212,27 @@ def create_app(test_config=None):
     @app.route("/documents")
     @login_required
     def documents():
-        owned = g.db.execute("SELECT * FROM documents WHERE owner_id=? AND deleted=0 ORDER BY created_at DESC",
-                             (g.user["id"],)).fetchall()
-        shared = g.db.execute(
-            """SELECT d.*, a.role AS share_role, a.expires_at, u.username AS owner_name
-               FROM acl a JOIN documents d ON d.id=a.doc_id JOIN users u ON u.id=d.owner_id
-               WHERE a.user_id=? AND d.deleted=0 AND (a.expires_at IS NULL OR a.expires_at > ?)""",
-            (g.user["id"], dbm.utcnow())).fetchall()
-        return render_template("documents.html", owned=owned, shared=shared)
+        q = request.args.get("q", "").strip()[:64]
+        like = f"%{q}%"
+        if q:
+            owned = g.db.execute(
+                "SELECT * FROM documents WHERE owner_id=? AND deleted=0 AND (filename LIKE ? OR id LIKE ?) ORDER BY created_at DESC",
+                (g.user["id"], like, like)).fetchall()
+            shared = g.db.execute(
+                """SELECT d.*, a.role AS share_role, a.expires_at, u.username AS owner_name
+                   FROM acl a JOIN documents d ON d.id=a.doc_id JOIN users u ON u.id=d.owner_id
+                   WHERE a.user_id=? AND d.deleted=0 AND (a.expires_at IS NULL OR a.expires_at > ?)
+                   AND (d.filename LIKE ? OR d.id LIKE ? OR u.username LIKE ?)""",
+                (g.user["id"], dbm.utcnow(), like, like, like)).fetchall()
+        else:
+            owned = g.db.execute("SELECT * FROM documents WHERE owner_id=? AND deleted=0 ORDER BY created_at DESC",
+                                 (g.user["id"],)).fetchall()
+            shared = g.db.execute(
+                """SELECT d.*, a.role AS share_role, a.expires_at, u.username AS owner_name
+                   FROM acl a JOIN documents d ON d.id=a.doc_id JOIN users u ON u.id=d.owner_id
+                   WHERE a.user_id=? AND d.deleted=0 AND (a.expires_at IS NULL OR a.expires_at > ?)""",
+                (g.user["id"], dbm.utcnow())).fetchall()
+        return render_template("documents.html", owned=owned, shared=shared, q=q)
 
     @app.route("/upload", methods=["GET", "POST"])
     @login_required
@@ -228,13 +244,13 @@ def create_app(test_config=None):
                 flash("Choose a non-empty file.")
                 return render_template("upload.html")
             doc_id = str(uuid.uuid4())
-            blob, wrapped, digest = crypto.encrypt_document(app.config["MASTER_KEY"], data, doc_id)
+            blob, wrapped, digest, ct_digest = crypto.encrypt_document(app.config["MASTER_KEY"], data, doc_id)
             write_blob(doc_id, blob)
             g.db.execute(
-                "INSERT INTO documents(id,owner_id,filename,size,sha256,wrapped_dek,created_at) VALUES (?,?,?,?,?,?,?)",
-                (doc_id, g.user["id"], secure_filename(f.filename) or "file", len(data), digest, wrapped, dbm.utcnow()))
+                "INSERT INTO documents(id,owner_id,filename,size,sha256,ct_sha256,wrapped_dek,created_at) VALUES (?,?,?,?,?,?,?,?)",
+                (doc_id, g.user["id"], secure_filename(f.filename) or "file", len(data), digest, ct_digest, wrapped, dbm.utcnow()))
             log("UPLOAD", doc_id, f"size={len(data)} sha256={digest[:16]}")
-            flash("Document encrypted and stored.")
+            flash("Document encrypted with AES-256-GCM and stored.")
             return redirect(url_for("documents"))
         return render_template("upload.html")
 
@@ -268,10 +284,10 @@ def create_app(test_config=None):
         if not data:
             flash("Choose a non-empty file.")
             return redirect(url_for("documents"))
-        blob, wrapped, digest = crypto.encrypt_document(app.config["MASTER_KEY"], data, doc_id)  # fresh DEK
+        blob, wrapped, digest, ct_digest = crypto.encrypt_document(app.config["MASTER_KEY"], data, doc_id)  # fresh DEK
         write_blob(doc_id, blob)
-        g.db.execute("UPDATE documents SET wrapped_dek=?, sha256=?, size=? WHERE id=?",
-                     (wrapped, digest, len(data), doc_id))
+        g.db.execute("UPDATE documents SET wrapped_dek=?, sha256=?, ct_sha256=?, size=? WHERE id=?",
+                     (wrapped, digest, ct_digest, len(data), doc_id))
         log("REPLACE", doc_id, f"role={role} size={len(data)} sha256={digest[:16]}")
         flash("Document updated.")
         return redirect(url_for("documents"))
@@ -346,7 +362,7 @@ def create_app(test_config=None):
     @app.route("/admin/verify", methods=["POST"])
     @admin_required
     def admin_verify():
-        ok, msg, bad = audit.verify_chain(g.db, app.config["HEAD_PATH"])
+        ok, msg, bad = audit.verify_chain(g.db, app.config["HEAD_PATH"], audit_key=app.config["AUDIT_KEY"])
         log("AUDIT_VERIFY", None, "ok" if ok else f"FAILED bad_id={bad}")
         flash(("OK: " if ok else "TAMPERING DETECTED: ") + msg)
         return redirect(url_for("admin"))

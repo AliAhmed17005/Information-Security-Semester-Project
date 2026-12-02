@@ -1,10 +1,35 @@
-{% extends "base.html" %}{% block body %}<h2>Share “{{ doc.filename }}”</h2>
-<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-<input name="username" placeholder="username" required>
-<select name="role"><option value="viewer">viewer</option><option value="editor">editor</option></select>
-<input name="expires_hours" placeholder="expires in hours (optional)"><button>Share</button></form>
-<h3>Current access</h3><table><tr><th>User</th><th>Role</th><th>Expires</th><th></th></tr>
-{% for g in grants %}<tr><td>{{ g.username }}</td><td>{{ g.role }}</td><td>{{ g.expires_at or 'never' }}</td><td>
-<form method="post" action="{{ url_for('revoke', doc_id=doc.id, user_id=g.user_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Revoke</button></form></td></tr>
-{% else %}<tr><td colspan="4">Not shared with anyone.</td></tr>{% endfor %}</table>
-<p><small>Note: revocation cannot recall copies already downloaded.</small></p>{% endblock %}
+{% extends "base.html" %}{% block body %}
+<div class="card">
+  <div class="toolbar">
+    <h2 style="margin:0">Share &amp; Access Control — “{{ doc.filename }}”</h2>
+    <a class="btn btn-sec btn-sm" href="{{ url_for('documents') }}">Back to Vault</a>
+  </div>
+  <p class="small-note" style="margin-top:0">Document UUID: <span class="mono">{{ doc.id }}</span></p>
+  <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 18px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input name="username" placeholder="Recipient username" required>
+    <select name="role"><option value="viewer">viewer (read/verify)</option><option value="editor">editor (read/verify/replace)</option></select>
+    <input name="expires_hours" placeholder="Expires in hours (1–720, optional)">
+    <button type="submit">Grant Access</button>
+  </form>
+  <h3>Active Collaborators</h3>
+  <table>
+    <tr><th>User</th><th>Role</th><th>Expires (UTC)</th><th>Action</th></tr>
+    {% for g in grants %}
+    <tr>
+      <td><strong>{{ g.username }}</strong></td>
+      <td><span class="badge {% if g.role=='editor' %}b-editor{% else %}b-viewer{% endif %}">{{ g.role }}</span></td>
+      <td class="mono">{{ g.expires_at or 'never' }}</td>
+      <td>
+        <form method="post" action="{{ url_for('revoke', doc_id=doc.id, user_id=g.user_id) }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn-danger btn-sm">Revoke</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" style="color:var(--muted)">Private: not shared with any collaborator.</td></tr>
+    {% endfor %}
+  </table>
+  <p class="small-note">Security note: revocation blocks all future server access immediately, but cannot recall copies already downloaded to a recipient's local device.</p>
+</div>
+{% endblock %}

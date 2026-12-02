@@ -1,1 +1,7 @@
-{% extends "base.html" %}{% block body %}<h2>{{ code }} – {{ msg }}</h2>{% endblock %}
+{% extends "base.html" %}{% block body %}
+<div class="card" style="max-width:540px;margin:48px auto;text-align:center">
+  <h2 style="color:var(--red);font-size:22px">{{ code }} – {{ msg }}</h2>
+  <p class="small-note">The requested action could not be completed due to access policy or integrity controls.</p>
+  <a class="btn btn-sec" href="{{ url_for('index') }}" style="margin-top:10px">Return Home</a>
+</div>
+{% endblock %}
